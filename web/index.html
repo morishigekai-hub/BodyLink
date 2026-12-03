@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#101418">
+<title>BodyLink</title>
+<link rel="icon" href="data:,">
+<script type="importmap">{ "imports": { "three": "./vendor/three.module.min.js" } }</script>
+<style>
+  :root { --bg: #101418; --panel: #182028; --line: #2a3644; --text: #e8edf2; --dim: #8fa0b2; --good: #5fd08a; --warn: #f0b44c; --bad: #ef6f6c; --accent: #5aa9ff; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text); font: 15px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; -webkit-tap-highlight-color: transparent; }
+  body { overscroll-behavior: none; }
+  #setup { display: flex; flex-direction: column; gap: 10px; padding: max(10px, env(safe-area-inset-top)) 12px 16px; max-width: 1100px; margin: 0 auto; }
+  header { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  header h1 { font-size: 20px; margin: 0; letter-spacing: 0.3px; }
+  header h1 span { color: var(--accent); }
+  #pill { font-size: 13px; padding: 5px 10px; border-radius: 999px; background: var(--panel); border: 1px solid var(--line); color: var(--dim); flex: 1 1 260px; }
+  #pill.ok { color: var(--text); border-color: #2f6b47; }
+  #pill.warn { border-color: #7a5a1f; }
+  .views { display: grid; grid-template-columns: 1fr; gap: 10px; }
+  @media (min-width: 760px) { .views { grid-template-columns: 1fr 1fr; } }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; position: relative; }
+  .card h2 { font-size: 13px; font-weight: 600; color: var(--dim); margin: 0; padding: 8px 10px; border-bottom: 1px solid var(--line); display: flex; justify-content: space-between; gap: 8px; }
+  #picWrap { position: relative; aspect-ratio: 4 / 3; background: #0a0d10; }
+  #pic, #pic3d { width: 100%; height: 100%; display: block; }
+  #view3dWrap { aspect-ratio: 4 / 3; }
+  .hint { position: absolute; inset: auto 8px 8px 8px; font-size: 12px; color: var(--dim); text-shadow: 0 1px 2px #000; pointer-events: none; }
+  .checks { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 6px; padding: 10px; }
+  .check { font-size: 13px; padding: 6px 8px; border-radius: 8px; background: #121a22; border: 1px solid var(--line); }
+  .check b { display: block; font-size: 11px; font-weight: 500; color: var(--dim); }
+  .check.good { border-color: #2f6b47; } .check.warn { border-color: #7a5a1f; } .check.bad { border-color: #7a2f2e; }
+  .buttons { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 8px; }
+  button { font: inherit; color: var(--text); background: #223040; border: 1px solid #34465a; border-radius: 10px; padding: 12px 10px; cursor: pointer; }
+  button:active { transform: translateY(1px); }
+  button.primary { background: #1f5fa8; border-color: #3b7fd0; font-weight: 600; }
+  button.small { padding: 6px 10px; font-size: 13px; }
+  .panel { display: none; padding: 12px; gap: 12px; flex-direction: column; }
+  .panel.open { display: flex; }
+  label.row { display: grid; grid-template-columns: 1fr auto; gap: 4px 10px; align-items: center; font-size: 14px; }
+  label.row small { grid-column: 1 / -1; color: var(--dim); font-size: 12px; }
+  label.row input[type=range] { grid-column: 1 / -1; width: 100%; }
+  input[type=number], input[type=text], input[type=url], select { font: inherit; color: var(--text); background: #0f151b; border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px; width: 120px; }
+  input[type=text], input[type=url] { width: 100%; }
+  .games { display: flex; flex-direction: column; gap: 6px; }
+  .game { display: flex; gap: 8px; align-items: center; }
+  .game button.go { flex: 1; text-align: left; }
+  .add { display: grid; grid-template-columns: 1fr; gap: 6px; }
+  footer { font-size: 12px; color: var(--dim); text-align: center; }
+  code { font-size: 12px; background: #0f151b; padding: 1px 5px; border-radius: 5px; }
+  pre.snippet { font-size: 11.5px; background: #0f151b; border: 1px solid var(--line); border-radius: 8px; padding: 8px; overflow: auto; margin: 0; }
+  #cal { position: fixed; inset: 0; background: rgba(8, 10, 12, 0.92); display: none; align-items: center; justify-content: center; text-align: center; padding: 24px; z-index: 5; }
+  #cal.open { display: flex; }
+  #cal div { max-width: 520px; font-size: 20px; }
+  #cal .big { font-size: 64px; font-weight: 700; margin: 10px 0; color: var(--accent); }
+  #headset { position: fixed; inset: 0; display: none; background: #000; z-index: 10; }
+  #headset.open { display: block; }
+  #headset canvas { width: 100%; height: 100%; display: block; }
+  #hsNote { position: absolute; left: 0; right: 0; top: 40%; text-align: center; color: #cfe3ff; font-size: 18px; text-shadow: 0 2px 4px #000; pointer-events: none; transition: opacity 1s; }
+</style>
+</head>
+<body>
+<div id="setup">
+  <header>
+    <h1>Body<span>Link</span></h1>
+    <div id="pill">starting…</div>
+  </header>
+
+  <div class="views">
+    <div class="card">
+      <h2><span>What the webcam sees</span><span id="picInfo"></span></h2>
+      <div id="picWrap"><canvas id="pic" width="640" height="480"></canvas>
+        <div class="hint" id="picHint">Stand under the webcam with your headset on: your hands get dots, your head an arrow.</div></div>
+    </div>
+    <div class="card">
+      <h2><span>Your body, as the app sees it</span><span id="bodyInfo"></span></h2>
+      <div id="view3dWrap"><canvas id="pic3d"></canvas></div>
+    </div>
+  </div>
+
+  <div class="card"><div class="checks" id="checks"></div></div>
+
+  <div class="buttons">
+    <button class="primary" id="bHeadset">Headset view</button>
+    <button id="bCal">Calibrate</button>
+    <button id="bSettings">Settings</button>
+    <button id="bGames">Games</button>
+  </div>
+
+  <div class="card panel" id="pSettings">
+    <label class="row">Your height (cm) <input type="number" id="sHeight" min="100" max="230" step="1"><small>From the floor to the top of your head.</small></label>
+    <label class="row">Webcam height (cm) <input type="number" id="sCamHeight" min="120" max="450" step="1"><small>From the floor to the webcam's lens. Calibrate checks the rest.</small></label>
+    <label class="row">Webcam's view, side to side (°) <input type="number" id="sFov" min="30" max="170" step="1"><small>Most webcams 60–80°; wide ones 90° or more. If your hands look too far apart or too close in the 3D view, change this.</small></label>
+    <label class="row">Mirrored picture <select id="sMirrored"><option value="auto">find out by itself</option><option value="false">no</option><option value="true">yes</option></select><small>Auto works it out as soon as you turn your head.</small></label>
+    <label class="row">Smoothness <span id="vSmooth"></span><input type="range" id="sSmooth" min="0" max="1" step="0.05"><small>Left: quicker but shakier. Right: steadier but softer.</small></label>
+    <label class="row">Predict ahead <span id="vPredict"></span><input type="range" id="sPredict" min="0" max="120" step="5"><small>Hides the webcam's delay. Too much and fast moves overshoot a little.</small></label>
+    <label class="row">Webcam delay <span id="vLatency"></span><input type="range" id="sLatency" min="0" max="120" step="5"><small>How long the webcam takes to deliver a picture (most USB webcams 40–60 ms).</small></label>
+    <label class="row">Follow crouching <input type="checkbox" id="sCrouch"><small>Your head goes down when you crouch (from how big your headset looks). Off: your head stays at standing height.</small></label>
+    <label class="row">Webcam picture <select id="sRes"><option value="640x480">640 × 480 (quick)</option><option value="1280x720">1280 × 720 (sharper hands)</option></select><small>The app reopens the webcam when you change this.</small></label>
+    <label class="row">Body tracker too <input type="checkbox" id="sBody"><small>Google's whole-body tracker, every third picture. From straight above it rarely helps; off saves battery.</small></label>
+    <label class="row">Walk round in the headset view <input type="checkbox" id="sWalk"><small>The webcam moves your view as you lean and step (this viewer only; each game chooses for itself).</small></label>
+    <div id="calInfo" style="font-size:13px;color:var(--dim)"></div>
+  </div>
+
+  <div class="card panel" id="pGames">
+    <div class="games" id="gameList"></div>
+    <div class="add">
+      <input type="text" id="gName" placeholder="Name (e.g. Monkey MR)">
+      <input type="url" id="gUrl" placeholder="https://… (the game's address)">
+      <button id="gAdd">Add this game</button>
+    </div>
+    <div style="font-size:13px;color:var(--dim)">A game uses your arms once it has BodyLink in it (two lines; see README.md):</div>
+    <pre class="snippet">import { BodyLink } from "./bodylink.js";
+import { BodyArms } from "./bodylink-three.js";
+const arms = new BodyArms(new BodyLink(), { camera });
+// each frame: arms.update();</pre>
+  </div>
+
+  <footer id="foot"></footer>
+</div>
+
+<div id="cal"><div><div id="calText"></div><div class="big" id="calBig"></div><button id="calStop">Stop</button></div></div>
+
+<div id="headset"><canvas id="hsCanvas"></canvas><div id="hsNote">Put the phone in the headset. Tap the screen to come back.</div></div>
+
+<script type="module" src="./viewer.js"></script>
+</body>
+</html>
