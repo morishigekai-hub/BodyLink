@@ -1,0 +1,51 @@
+// The BodyLink app: reads the USB webcam on the ceiling (the S23 doesn't offer USB cameras to Chrome), finds your hands
+// and your red headset in each picture on the phone itself (Google's MediaPipe), adds the phone's motion sensor, and
+// serves it all to any page on the phone at http://127.0.0.1:47800 (the viewer, your games). See ../../README.md.
+// Built by GitHub Actions (.github/workflows/android.yml): no Android tools are needed on your computer.
+plugins { id "com.android.application" }
+def ver = new File(rootDir, "app-version.txt").text.trim().toInteger()
+def pw = new File(rootDir, "keystore-password.txt").text.trim()
+// the viewer and the library (../web) go into the app, as assets/web (copied fresh on every build)
+def webAssets = new File(project.layout.buildDirectory.get().asFile, "generated/bodylink-web")
+android {
+    namespace "com.bodylink.app"
+    compileSdk 34
+    defaultConfig {
+        applicationId "com.bodylink.app"
+        minSdk 26
+        targetSdk 34
+        versionCode ver
+        versionName "1." + ver
+        // only 64-bit ARM phones (the S23; nearly every phone now): a much smaller download
+        ndk { abiFilters "arm64-v8a" }
+    }
+    signingConfigs {
+        release {
+            storeFile file("../bodylink.keystore")
+            storePassword pw
+            keyAlias "bodylink"
+            keyPassword pw
+            storeType "pkcs12"
+        }
+    }
+    buildTypes { release { minifyEnabled false; signingConfig signingConfigs.release } }
+    compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+    // the trackers' models (.task) are read straight from the app: kept uncompressed
+    androidResources { noCompress += ["task"] }
+    packaging { jniLibs { useLegacyPackaging true } }
+    sourceSets { main { assets.srcDirs += [webAssets] } }
+    lint { checkReleaseBuilds false; abortOnError false }
+}
+tasks.register("copyWeb", Copy) {
+    from new File(rootDir, "../web")
+    into new File(webAssets, "web")
+}
+tasks.named("preBuild").configure { dependsOn "copyWeb" }
+dependencies {
+    // (MediaPipe and the webcam library bring two versions of Kotlin's standard library: this lines them up)
+    implementation platform("org.jetbrains.kotlin:kotlin-bom:1.8.22")
+    // USB webcams (UVC) without root: libusb + libuvc inside (the same library and version as the Zombie Shooter app)
+    implementation "com.herohan:UVCAndroid:1.0.13"
+    // Google's hand and body trackers, run on the phone
+    implementation "com.google.mediapipe:tasks-vision:0.10.14"
+}

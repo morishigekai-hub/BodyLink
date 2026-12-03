@@ -1,0 +1,107 @@
+# Checks everything, then builds the BodyLink app (APK) on GitHub's computers whenever the app, the pages or the tests
+# change (or by hand: Actions -> Build the app -> Run workflow). On main it's published as a download on the
+# repository's Releases page (tag app-latest, BodyLink.apk); on other branches it's kept with the run (Artifacts).
+# Uses the Android tools GitHub's computers already have (as the Zombie Shooter's and Monkey MR's do).
+name: Build the app
+on:
+  # main builds and publishes; a pull request builds once (a branch push alone doesn't, so a PR isn't built twice)
+  push:
+    branches: [main]
+    paths: ["android/**", "web/**", "tests/**", "package.json", ".github/workflows/android.yml"]
+  pull_request:
+    paths: ["android/**", "web/**", "tests/**", "package.json", ".github/workflows/android.yml"]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  apk:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with: { distribution: temurin, java-version: "17" }
+      - uses: actions/setup-node@v4
+        with: { node-version: "22" }
+      # the app's pure-Java parts (headset finder, server, motion maths, settings), then the tracking brain, the link
+      # and the app's real server with real WebSocket clients
+      - name: Tests
+        run: |
+          sh tests/java/run.sh
+          sh tests/android-stubs/check.sh
+          npm test
+      - name: Android tools
+        run: |
+          echo "Android SDK: $ANDROID_HOME"
+          SDKM=$(ls "$ANDROID_HOME"/cmdline-tools/*/bin/sdkmanager | head -1)
+          yes | "$SDKM" --licenses > /dev/null || true
+          "$SDKM" "platforms;android-34" "build-tools;34.0.0" > /dev/null
+      - name: Gradle
+        run: |
+          curl -sSL -o gradle.zip https://services.gradle.org/distributions/gradle-8.9-bin.zip
+          unzip -q gradle.zip -d "$HOME/gradle"
+          echo "$HOME/gradle/gradle-8.9/bin" >> "$GITHUB_PATH"
+      # Google's hand and body trackers' models, put inside the app (the same ones the Zombie Shooter app uses)
+      - name: The trackers' models
+        run: |
+          mkdir -p android/app/src/main/assets
+          curl -sSfL -o android/app/src/main/assets/hand_landmarker.task https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task
+          curl -sSfL -o android/app/src/main/assets/pose_landmarker_lite.task https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task
+          ls -l android/app/src/main/assets
+      # The app's signing key: kept in the repository only while it's private (android/bodylink.keystore and
+      # android/keystore-password.txt). A public repository mustn't hold it (anyone could sign a fake update with it),
+      # so then each build makes a one-off key: a newer APK then installs only after the old one is uninstalled.
+      - name: Signing key
+        working-directory: android
+        run: |
+          NOTE="Download **BodyLink.apk** below on your Android phone and open it. Plug the USB webcam in first."
+          if [ -f bodylink.keystore ] && [ -f keystore-password.txt ]; then
+            echo "using the kept key"
+            echo "$NOTE Each new version installs over the old one." > ../release-notes.md
+          else
+            PW=$(head -c 24 /dev/urandom | base64 | tr -dc 'A-Za-z0-9')
+            printf "%s\n" "$PW" > keystore-password.txt
+            keytool -genkeypair -keystore bodylink.keystore -storetype pkcs12 -alias bodylink -keyalg RSA -keysize 2048 \
+              -validity 12000 -storepass "$PW" -keypass "$PW" -dname "CN=BodyLink one-off" > /dev/null
+            echo "made a one-off key"
+            echo "$NOTE (This build is signed with a one-off key, so if BodyLink is already installed, uninstall it first. Your settings then start afresh.)" > ../release-notes.md
+          fi
+      # Gradle's downloads (the Android build tools and the libraries) are kept between builds: Maven Central limits
+      # how much GitHub's shared computers may download ("429 Too Many Requests"), so the fewer requests the better
+      - uses: actions/cache@v4
+        with:
+          path: ~/.gradle/caches
+          key: gradle-${{ hashFiles('android/build.gradle', 'android/settings.gradle', 'android/app/build.gradle', 'android/gradle.properties') }}
+          restore-keys: gradle-
+      # When Maven Central turns the build away for a while (429), wait and try again: what was already downloaded is
+      # kept, so each try asks for less. Any other failure (a mistake in the code) stops at once.
+      - name: Build the APK
+        working-directory: android
+        run: |
+          set -o pipefail
+          for wait in 0 60 150 300; do
+            sleep $wait
+            if gradle --no-daemon assembleRelease 2>&1 | tee build.log; then exit 0; fi
+            grep -q "status code 429\|Too Many Requests\|Could not GET\|Read timed out\|Connection reset" build.log || exit 1
+            echo "couldn't download everything (Maven Central busy): trying again after a wait"
+          done
+          exit 1
+      - name: Check what's inside
+        run: |
+          cp android/app/build/outputs/apk/release/app-release.apk BodyLink.apk
+          unzip -l BodyLink.apk > contents.txt
+          for f in assets/web/index.html assets/web/viewer.js assets/web/bodylink.js assets/web/bodylink-three.js assets/web/vendor/three.module.min.js assets/hand_landmarker.task assets/pose_landmarker_lite.task lib/arm64-v8a/; do
+            grep -q "$f" contents.txt || { echo "missing from the APK: $f"; exit 1; }
+          done
+          ls -l BodyLink.apk
+      - name: Keep it with the run
+        uses: actions/upload-artifact@v4
+        with: { name: BodyLink-apk, path: BodyLink.apk }
+      - name: Publish the download
+        if: github.ref == 'refs/heads/main'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: app-latest
+          name: "BodyLink app (latest)"
+          body_path: release-notes.md
+          files: BodyLink.apk
+          make_latest: true
