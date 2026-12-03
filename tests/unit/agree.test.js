@@ -49,3 +49,12 @@ test("the library's version is in the changelog", () => {
   assert.match(read("CHANGELOG.md"), new RegExp("v" + VERSION.replace(/\./g, "\\.")));
   assert.match(read("android/app-version.txt"), /^\d+\s*$/);
 });
+
+// The first build on GitHub failed only because Maven Central turned it away ("429 Too Many Requests", December 2026):
+// the build must keep its downloads between builds and wait and try again when that happens.
+test("the app's build rides out a busy Maven Central", () => {
+  const wf = read(".github/workflows/android.yml");
+  assert.match(wf, /actions\/cache@v\d+[\s\S]*~\/\.gradle\/caches/, "Gradle's downloads are kept");
+  assert.match(wf, /for wait in [\d ]+;[\s\S]*gradle --no-daemon assembleRelease[\s\S]*status code 429/, "it tries again on a 429");
+  assert.match(wf, /set -o pipefail/, "a failed build isn't hidden by tee");
+});

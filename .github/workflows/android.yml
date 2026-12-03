@@ -65,9 +65,26 @@ jobs:
             echo "made a one-off key"
             echo "$NOTE (This build is signed with a one-off key, so if BodyLink is already installed, uninstall it first. Your settings then start afresh.)" > ../release-notes.md
           fi
+      # Gradle's downloads (the Android build tools and the libraries) are kept between builds: Maven Central limits
+      # how much GitHub's shared computers may download ("429 Too Many Requests"), so the fewer requests the better
+      - uses: actions/cache@v4
+        with:
+          path: ~/.gradle/caches
+          key: gradle-${{ hashFiles('android/build.gradle', 'android/settings.gradle', 'android/app/build.gradle', 'android/gradle.properties') }}
+          restore-keys: gradle-
+      # When Maven Central turns the build away for a while (429), wait and try again: what was already downloaded is
+      # kept, so each try asks for less. Any other failure (a mistake in the code) stops at once.
       - name: Build the APK
         working-directory: android
-        run: gradle --no-daemon assembleRelease
+        run: |
+          set -o pipefail
+          for wait in 0 60 150 300; do
+            sleep $wait
+            if gradle --no-daemon assembleRelease 2>&1 | tee build.log; then exit 0; fi
+            grep -q "status code 429\|Too Many Requests\|Could not GET\|Read timed out\|Connection reset" build.log || exit 1
+            echo "couldn't download everything (Maven Central busy): trying again after a wait"
+          done
+          exit 1
       - name: Check what's inside
         run: |
           cp android/app/build/outputs/apk/release/app-release.apk BodyLink.apk

@@ -15,7 +15,7 @@
 - **The viewer**: what the webcam sees (dots and arrow drawn over it), your body in 3D, checks, settings, spoken
   calibration, your games, and a headset view (the Galaxy S23 Ultra holder layout) with balls to touch.
 - Tests:
-  - 47 Node checks, including a simulated room scored per movement and the app's real Java server with real
+  - 48 Node checks, including a simulated room scored per movement and the app's real Java server with real
     WebSocket clients;
   - 78 Java checks (the headset finder gives exactly what the Zombie Shooter's does on 42 pictures);
   - the Android code compiled against stand-ins;

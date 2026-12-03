@@ -70,7 +70,7 @@ needs the old app uninstalled. If the owner makes the repository private, commit
 
     sh tests/java/run.sh             # 78 Java checks
     sh tests/android-stubs/check.sh  # the Android code compiles against the stand-ins (-Werror)
-    npm test                         # 47 Node checks, about 40 s (simulated movements, the real server)
+    npm test                         # 48 Node checks, about 40 s (simulated movements, the real server)
     node tests/browser/run.mjs       # 22 headless-Chrome checks (Playwright + /usr/bin/google-chrome)
     node tests/sim/explore.mjs "" '{"fov":72,"camHeight":2.62}'   # per-movement numbers, for tuning
 
@@ -128,3 +128,6 @@ secrets and Actions settings can't be reached from the sandbox.
   <colorspace_fragment>`, or the picture comes out far too dark.
 - Node's fetch (undici) can crash on an unread response body when the server closes: read every body in tests.
 - The viewer must link to `location.host`, not the default port: the pretend app runs on any port.
+- **Maven Central limits GitHub's shared computers** ("429 Too Many Requests"; the first build of this repository
+  failed on it, December 2026, though every test had passed). The workflow keeps Gradle's downloads between builds
+  (actions/cache) and, only when that's the cause, waits and builds again. A real mistake still fails at once.
